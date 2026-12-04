@@ -67,6 +67,34 @@ People are the Priority: People are the most important.
 
 - If it can be hacked, it will be hacked: Never save, store, or transmit secret info, like passwords or keys. Open source & auditable.
 
+## Native ETH submissions
+
+The API refuses transactions carrying native ETH, including contract creation
+with value, unless it can recover the signer and the signer is an authorized
+ETH funding administrator. The check reads `/etc/comchain-api/eth-senders.list`
+on each positive-value submission without making network requests. A missing
+or unreadable file is logged and all positive-value submissions are refused.
+Zero-value submissions do not read this file. The restriction applies only to
+the PHP API. The existing legacy signer recovery does not recover
+chain-ID-protected signatures.
+
+Install the file outside the web root, readable but not writable by PHP. Run
+these commands as root from the repository root:
+
+```sh
+install -d -o root -g www-data -m 0750 /etc/comchain-api
+install -o root -g www-data -m 0640 eth-senders.list.example /etc/comchain-api/eth-senders.list
+```
+
+The example lists no address: add the funding addresses to the installed
+file before deploying, or every positive-value submission is refused.
+
+Use one `0x`-prefixed, 40-hex-digit address per line. Matching is
+case-insensitive. Blank lines, surrounding whitespace, and comments starting
+with `#` are ignored, including trailing comments. Invalid entries are skipped
+and logged by line number and reason without logging the entry itself. Edit the
+file to add or remove a sender; no restart is needed.
+
 ## Test
 
 Run tests in Docker (no local PHP needed):
