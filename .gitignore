@@ -4,3 +4,4 @@ Cassandra transaction table.cql
 composer.json
 .docker-cache
 .coverage-html
+eth-senders.list
