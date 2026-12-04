@@ -1,0 +1,4 @@
+# One 0x-prefixed, 40-hex-digit address per line. Blank lines are ignored.
+# A # starts a full-line or trailing comment. Addresses are case-insensitive.
+# This example lists no address: every ETH submission is refused until the
+# installed copy lists the funding addresses.

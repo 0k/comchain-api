@@ -4,6 +4,7 @@ include './checkAdmin.php';
 include './Webhook.php';
 require_once 'libs/jsonRPCClient.php';
 require_once __DIR__ . '/includes/rawtx.inc';
+require_once __DIR__ . '/includes/eth_value_guard.inc';
 
 $gethRPC = new jsonRPCClient('http://127.0.0.1:8545');
 if(isset($_REQUEST['balance'])){
@@ -408,6 +409,13 @@ function sendRawTransaction($rawtx,$gethRPC){
    
     try {
     
+        try {
+            assertEthValueAuthorized($rawtx);
+        } catch (DomainException $e) {
+            $data['data'] = 'EthValueNotAuthorized';
+            throw $e;
+        }
+
         // number of call arguments: 2 vs 3 x64 (decoded, as r and s
         // are not always 32 bytes long: no fixed offsets in $rawtx)
         $call = decodeContractCall($rawtx);
