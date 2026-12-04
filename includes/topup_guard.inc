@@ -27,6 +27,12 @@
  * the currency administrators, which closes both loops for
  * transactions submitted through this API.
  *
+ * On the legacy contract (La Pive, Léman), ``insertRequest(_from, _to,
+ * _amount)`` is public: it only checks that ``_to`` is active, then tops
+ * up ``_from``, which can be any address. Clients create payment
+ * requests through ``transferFrom``/``transferCMFrom`` and never call it
+ * directly: it is refused.
+ *
  * The contract should require an active beneficiary in ``approve`` and
  * ``delegate``, ``topUp`` should only refill active accounts, and
  * account replacement should not let a member refill fresh addresses
@@ -43,6 +49,7 @@ const TOPUP_GETTER_ALLOWANCE = '0xdd62ed3e';         // allowance(address,addres
 const TOPUP_GETTER_DELEGATION = '0x046d3307';        // delegation(address,address)
 const TOPUP_SELECTOR_ALLOW_REPLACE_BY = 'ae39c511';  // allowReplaceBy(address)
 const TOPUP_SELECTOR_CANCEL_REPLACE_BY = '7bd204d2'; // CancelReplaceBy()
+const TOPUP_SELECTOR_INSERT_REQUEST = '2188ac52';    // insertRequest(address,address,int256), legacy
 
 /**
  * A submission refused by this guard. ``$reason`` is the code returned
@@ -212,5 +219,21 @@ function assertAccountReplacementByAdmin($rawtx, $readers = null) {
     if (strval($readers['accountType']($sender, $contract)) !== '2'
         || !topUpIsActive($readers, $sender, $contract)) {
         throw new TopUpRefusal($reason, 'Account replacement is reserved to the currency administrators.');
+    }
+}
+
+/**
+ * Refuse $rawtx if it calls the legacy contract's public
+ * ``insertRequest``, which tops up an arbitrary ``_from``. It is
+ * internal on the current contract, which reverts the call anyway.
+ *
+ * @throws TopUpRefusal
+ */
+function assertNoDirectRequestInsertion($rawtx) {
+    $tx = decodeRawTransaction($rawtx);
+    if ($tx['to'] !== ''
+        && substr($tx['data'], 0, 2 * ABI_SELECTOR_SIZE) === TOPUP_SELECTOR_INSERT_REQUEST) {
+        throw new TopUpRefusal('RequestInsertionNotAllowed',
+            'Payment requests must be created with transferFrom or transferCMFrom.');
     }
 }

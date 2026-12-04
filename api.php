@@ -408,6 +408,7 @@ function sendRawTransaction($rawtx,$gethRPC){
         try {
             assertTopUpBeneficiaryActive($rawtx);
             assertAccountReplacementByAdmin($rawtx);
+            assertNoDirectRequestInsertion($rawtx);
         } catch (TopUpRefusal $e) {
             $data['data'] = $e->reason;
             throw $e;
