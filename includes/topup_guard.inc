@@ -16,11 +16,23 @@
  * can thus drain the reserve towards addresses he controls by
  * approving fresh addresses in a loop.
  *
+ * Account replacement on the current contract has the same flaw:
+ * ``allowReplaceBy(target)`` tops up ``target``, which must be a
+ * never-used address, then ``CancelReplaceBy()`` tops up the sender and
+ * allows a new request. Looping on both drained ETH towards fresh
+ * addresses. Without cancellation, accepting the request
+ * (``acceptReplaceAccount``) makes the target an active account that
+ * can in turn request its own replacement by a fresh address, and so
+ * on. No client uses account replacement: both calls are reserved to
+ * the currency administrators, which closes both loops for
+ * transactions submitted through this API.
+ *
  * The contract should require an active beneficiary in ``approve`` and
- * ``delegate``, and ``topUp`` should only refill active accounts. It
- * does neither. This API check only covers transactions submitted
- * through this API: a transaction sent to a node by any other way is
- * not checked.
+ * ``delegate``, ``topUp`` should only refill active accounts, and
+ * account replacement should not let a member refill fresh addresses
+ * in a loop. It does none of this. This API check only covers
+ * transactions submitted through this API: a transaction sent to a
+ * node by any other way is not checked.
  */
 
 require_once __DIR__ . '/rawtx.inc';
@@ -29,6 +41,8 @@ const TOPUP_SELECTOR_APPROVE = 'd4e12f2e';           // approve(address,int256)
 const TOPUP_SELECTOR_DELEGATE = '75741c79';          // delegate(address,int256)
 const TOPUP_GETTER_ALLOWANCE = '0xdd62ed3e';         // allowance(address,address)
 const TOPUP_GETTER_DELEGATION = '0x046d3307';        // delegation(address,address)
+const TOPUP_SELECTOR_ALLOW_REPLACE_BY = 'ae39c511';  // allowReplaceBy(address)
+const TOPUP_SELECTOR_CANCEL_REPLACE_BY = '7bd204d2'; // CancelReplaceBy()
 
 /**
  * A submission refused by this guard. ``$reason`` is the code returned
@@ -81,15 +95,15 @@ function topUpWordIsNegative($word) {
  * $readers (tests).
  *
  * They read through this API's own ``ethCall`` and return an empty
- * value when the call reverts or fails: status other than 1, amount 0.
- * Every decision below treats these values as a refusal: when in doubt,
- * do not forward.
+ * value when the call reverts or fails: status other than 1, type other
+ * than 2, amount 0. Every decision below treats these values as a
+ * refusal: when in doubt, do not forward.
  */
 function topUpReaders($readers = null) {
     return array_merge([
-        // the contract holding the accounts' state (``accountStatus``):
-        // on two-contract currencies (Léman, Lemanopolis), not the
-        // called one
+        // the contract holding the accounts' state (``accountStatus``,
+        // ``accountType``): on two-contract currencies (Léman,
+        // Lemanopolis), not the called one
         'contract1' => 'getContract1',
         // same definition of "active" as for transfers: ``isActive`` on
         // current contracts. It would count a never-used address as
@@ -98,6 +112,7 @@ function topUpReaders($readers = null) {
         'accountStatus' => function ($address, $contract) {
             return getAccountStatus([$address], $contract)[$address];
         },
+        'accountType' => 'getAccType',
         'numberInMap' => 'getNumberInMap',
         'recoverSender' => 'TransactionEcRecover',
     ], $readers ?? []);
@@ -168,4 +183,34 @@ function assertTopUpBeneficiaryActive($rawtx, $readers = null) {
         }
     }
     throw new TopUpRefusal($reason, 'The beneficiary is not an active account of this currency.');
+}
+
+/**
+ * Refuse $rawtx if it asks for an account replacement
+ * (``allowReplaceBy``, ``CancelReplaceBy``) and its sender is not an
+ * administrator of the called currency: ``accountType`` 2 and active,
+ * as ``checkLegitimateAdmin`` requires.
+ *
+ * Both calls are absent from the legacy contract, which reverts them
+ * whatever this check decides.
+ *
+ * @param array $readers overrides of topUpReaders()
+ * @throws TopUpRefusal
+ */
+function assertAccountReplacementByAdmin($rawtx, $readers = null) {
+    $tx = decodeRawTransaction($rawtx);
+    $selector = substr($tx['data'], 0, 2 * ABI_SELECTOR_SIZE);
+    if ($tx['to'] === ''
+        || !in_array($selector, [TOPUP_SELECTOR_ALLOW_REPLACE_BY, TOPUP_SELECTOR_CANCEL_REPLACE_BY], true)) {
+        return;
+    }
+
+    $readers = topUpReaders($readers);
+    $reason = 'AccountReplacementNotAuthorized';
+    $sender = topUpRecoverSender($readers['recoverSender'], $rawtx, $reason);
+    $contract = $readers['contract1']($tx['to']);
+    if (strval($readers['accountType']($sender, $contract)) !== '2'
+        || !topUpIsActive($readers, $sender, $contract)) {
+        throw new TopUpRefusal($reason, 'Account replacement is reserved to the currency administrators.');
+    }
 }

@@ -407,6 +407,7 @@ function sendRawTransaction($rawtx,$gethRPC){
         // includes/topup_guard.inc.
         try {
             assertTopUpBeneficiaryActive($rawtx);
+            assertAccountReplacementByAdmin($rawtx);
         } catch (TopUpRefusal $e) {
             $data['data'] = $e->reason;
             throw $e;
