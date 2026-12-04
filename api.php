@@ -5,6 +5,7 @@ include './Webhook.php';
 require_once 'libs/jsonRPCClient.php';
 require_once __DIR__ . '/includes/rawtx.inc';
 require_once __DIR__ . '/includes/eth_value_guard.inc';
+require_once __DIR__ . '/includes/topup_guard.inc';
 
 $gethRPC = new jsonRPCClient('http://127.0.0.1:8545');
 if(isset($_REQUEST['balance'])){
@@ -370,20 +371,6 @@ function storeTransaction($is_valid_shop, $transaction_ash, $web_hook_status, $a
     
 }
 
-function getContract1($contract) { 
-    $contract = '0x'.$contract;
-    // legacy cases: Lemanopolis, Monnaie-Leman
-    if (strtolower($contract)==strtolower("0xE616BE14B489c33c8CC3D5974A5DeAad6E4A33c8")){
-        $contract="0x85291865Ac4b11b086EAf901E6116eba014244cE";
-    } else if (strtolower($contract)==strtolower("0xF765D6608c9B4640BB0af860771793c41C4b8eF8")){
-        $contract="0xB86C066396A6f21F17301E9acfec2a0Fc5c76116";
-    }  
-    
-    return $contract;  
-
-}
-
-
 function in_my_array($needle, $array){
    
     foreach ($array as $elem) {
@@ -413,6 +400,15 @@ function sendRawTransaction($rawtx,$gethRPC){
             assertEthValueAuthorized($rawtx);
         } catch (DomainException $e) {
             $data['data'] = 'EthValueNotAuthorized';
+            throw $e;
+        }
+
+        // Stopgap for checks missing in the currency contract: see
+        // includes/topup_guard.inc.
+        try {
+            assertTopUpBeneficiaryActive($rawtx);
+        } catch (TopUpRefusal $e) {
+            $data['data'] = $e->reason;
             throw $e;
         }
 

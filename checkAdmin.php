@@ -49,6 +49,20 @@ function getCurrency($contract){
 }
 
 
+function getContract1($contract) { 
+    $contract = '0x'.$contract;
+    // legacy cases: Lemanopolis, Monnaie-Leman
+    if (strtolower($contract)==strtolower("0xE616BE14B489c33c8CC3D5974A5DeAad6E4A33c8")){
+        $contract="0x85291865Ac4b11b086EAf901E6116eba014244cE";
+    } else if (strtolower($contract)==strtolower("0xF765D6608c9B4640BB0af860771793c41C4b8eF8")){
+        $contract="0xB86C066396A6f21F17301E9acfec2a0Fc5c76116";
+    }  
+    
+    return $contract;  
+
+}
+
+
 function getAccType($address, $contract){
     $url   = getServerAddress()."/api.php";  
     $ch = curl_init();
